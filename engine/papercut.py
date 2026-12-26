@@ -1,7 +1,7 @@
-"""papercut: one story.json in, one stop-motion paper-collage documentary out. Narrate with ElevenLabs or render offline with Kokoro.
+"""papercut: one story.json in, one stop-motion paper-collage documentary out. Always narrates with Luciano’s verified ElevenLabs voice.
 
   python papercut.py search "Apollo 13" sheet.png      find public-domain photos (prints + contact sheet)
-  python papercut.py make story.json                   images -> cutouts -> voice -> timings -> animation -> sound
+  python papercut.py make story.json                   verify voice -> narration -> images -> animation -> sound
   python papercut.py make story.json --render          ...and render the MP4 (add --check for HyperFrames' lint only)
   python papercut.py sheet story.json                  one still near the end of every beat -> snaps/ (+ contact-sheet-N.jpg)
   python papercut.py snap story.json 3.2,7.5           stills at those seconds -> snaps-at/ (the sheet's stills are kept)
@@ -98,35 +98,28 @@ def images(story, root, proj):
 
 
 def narrate(story, proj):
-    ad = os.path.join(proj, "assets", "audio")
-    os.makedirs(ad, exist_ok=True)
+    # Legacy/alternative overrides must not silently pass through a standard build.
+    for field in ("voice", "voice_file"):
+        if field in story:
+            raise SystemExit(f'Remove "{field}" from story.json. Papercut only uses Luciano’s verified ElevenLabs voice.')
+    if story.get("voice_provider", "elevenlabs") != "elevenlabs":
+        raise SystemExit('voice_provider must be "elevenlabs". No fallback voice is allowed.')
+    if story.get("elevenlabs_voice_id", voice.DEFAULT_ELEVENLABS_VOICE) != voice.DEFAULT_ELEVENLABS_VOICE:
+        raise SystemExit("The narration voice ID is fixed to Luciano’s verified ElevenLabs voice.")
+
+    # Verify before touching the output directory or reusing a previous take.
+    api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+    voice.verify_elevenlabs_voice(api_key)
+    identity = [voice.DEFAULT_ELEVENLABS_VOICE, story.get("elevenlabs_model_id", voice.DEFAULT_ELEVENLABS_MODEL),
+                story.get("speed", 1.0)]
     beats = story["beats"]
     script = [b["say"] for b in beats]
-    speed = story.get("speed", 1.0)
-    lang = story.get("lang", "en-us")
-    api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
-    take = story.get("voice_file")
-    requested = story.get("voice_provider", "auto")
-    if not take and requested not in ("auto", "elevenlabs", "kokoro"):
-        raise SystemExit('voice_provider must be "auto", "elevenlabs", or "kokoro".')
+    lang = story.get("lang", "en-us")[:2]
+    ad = os.path.join(proj, "assets", "audio")
+    os.makedirs(ad, exist_ok=True)
 
-    if take:
-        # A prerecorded take always wins, including when a key is configured.
-        take = os.path.join(os.path.dirname(proj), take)
-        provider = "voice_file"
-        identity = [take, os.path.getsize(take), os.path.getmtime(take)]
-    elif requested == "elevenlabs" or (requested == "auto" and api_key):
-        provider = "elevenlabs"
-        voice_id = story.get("elevenlabs_voice_id", voice.DEFAULT_ELEVENLABS_VOICE)
-        model_id = story.get("elevenlabs_model_id", voice.DEFAULT_ELEVENLABS_MODEL)
-        identity = [voice_id, model_id, speed]
-    else:
-        provider = "kokoro"
-        identity = [story.get("voice", "af_heart"), speed]
-        if requested == "auto":
-            print("  ELEVENLABS_API_KEY not set; using local Kokoro narration.")
-
-    key = _h(["speech-v2", provider, script, identity, lang])
+    take_key = _h(["verified-luciano-voice-v1", script, identity])
+    key = _h([take_key, lang])
     cache = os.path.join(ad, "timing.json")
     final_vo = os.path.join(ad, "vo.wav")
     if os.path.isfile(cache) and os.path.isfile(final_vo):
@@ -135,19 +128,13 @@ def narrate(story, proj):
         if c.get("key") == key:
             return c["timing"], c["words"], c["total"]
 
-    if provider == "elevenlabs":
-        take = os.path.join(ad, f"elevenlabs-{_h([script, identity])}.wav")
-        if not os.path.isfile(take):
-            if not api_key:
-                raise SystemExit("Set ELEVENLABS_API_KEY locally to generate ElevenLabs narration.")
-            voice.elevenlabs_take(beats, take, api_key, voice_id, model_id, speed)
+    take = os.path.join(ad, f"verified-luciano-{take_key}.wav")
+    if not os.path.isfile(take):
+        voice.elevenlabs_take(beats, take, api_key, identity[1], identity[2])
 
     with tempfile.TemporaryDirectory(dir=ad) as tmp:
-        if take:
-            vo, timing, total = voice.from_take(take, beats, tmp, lang=lang[:2])
-        else:
-            vo, timing, total = voice.synth(beats, tmp, identity[0], speed, lang=lang)
-        words = voice.words(vo, beats, timing, lang=lang[:2])
+        vo, timing, total = voice.from_take(take, beats, tmp, lang=lang)
+        words = voice.words(vo, beats, timing, lang=lang)
         new_cache = os.path.join(tmp, "timing.json")
         with open(new_cache, "w", encoding="utf-8") as f:
             json.dump({"key": key, "timing": timing, "words": words, "total": total}, f, indent=1)
@@ -155,7 +142,7 @@ def narrate(story, proj):
             os.remove(cache)
         os.replace(vo, final_vo)
         os.replace(new_cache, cache)
-    print(f"  voice ({provider}) {total:.1f}s, {len(timing)} beats")
+    print(f"  voice (verified ElevenLabs) {total:.1f}s, {len(timing)} beats")
     return timing, words, total
 
 
@@ -238,11 +225,10 @@ def _lufs(path):
 
 def make(path, render=False, check=False):
     story, root, proj = load(path)
-    os.makedirs(proj, exist_ok=True)
-    print("images")
-    imgs = images(story, root, proj)
     print("voice")
     timing, words, total = narrate(story, proj)
+    print("images")
+    imgs = images(story, root, proj)
     print("animation")
     events = build.write_project(story, timing, words, total, proj, imgs)
     print("sound")

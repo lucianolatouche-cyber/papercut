@@ -1,4 +1,4 @@
-"""Narration with ElevenLabs or local Kokoro, plus word timings for captions.
+"""Verified ElevenLabs narration, plus word timings for captions.
 
 Captions use the script's own words, timed by faster-whisper
 (MIT): the script text is mapped onto whisper's word clock by character position, so spelling always matches.
@@ -27,11 +27,32 @@ DEFAULT_ELEVENLABS_MODEL = "eleven_multilingual_v2"
 ELEVENLABS_SAMPLE_RATE = 24000
 
 
-def elevenlabs_take(beats, out_path, api_key, voice_id=DEFAULT_ELEVENLABS_VOICE,
-                    model_id=DEFAULT_ELEVENLABS_MODEL, speed=1.0):
+def verify_elevenlabs_voice(api_key):
+    """Fail closed unless this key can read the one allowed voice."""
+    if not api_key:
+        raise SystemExit("Set ELEVENLABS_API_KEY locally. Narration requires Luciano’s ElevenLabs voice; there is no fallback.")
+    req = Request(
+        f"https://api.elevenlabs.io/v1/voices/{DEFAULT_ELEVENLABS_VOICE}",
+        headers={"Accept": "application/json"},
+        method="GET",
+    )
+    req.add_unredirected_header("xi-api-key", api_key)
+    try:
+        with urlopen(req, timeout=20) as response:
+            info = json.load(response)
+    except HTTPError as exc:
+        raise SystemExit(
+            f"Could not verify Luciano’s ElevenLabs voice (HTTP {exc.code}). "
+            "Check that the API key can read this exact voice. No narration was requested."
+        ) from None
+    except (URLError, TimeoutError, OSError, ValueError):
+        raise SystemExit("Could not verify Luciano’s ElevenLabs voice. No narration was requested.") from None
+    if not isinstance(info, dict) or info.get("voice_id") != DEFAULT_ELEVENLABS_VOICE:
+        raise SystemExit("ElevenLabs did not confirm Luciano’s exact voice ID. No narration was requested.")
+
+
+def elevenlabs_take(beats, out_path, api_key, model_id=DEFAULT_ELEVENLABS_MODEL, speed=1.0):
     """Request one continuous read and save the 24 kHz PCM response as a WAV."""
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", voice_id):
-        raise SystemExit("Invalid ElevenLabs voice ID.")
     if not 0.7 <= speed <= 1.2:
         raise SystemExit("ElevenLabs speed must be between 0.7 and 1.2.")
     body = {
@@ -40,11 +61,12 @@ def elevenlabs_take(beats, out_path, api_key, voice_id=DEFAULT_ELEVENLABS_VOICE,
         "voice_settings": {"speed": speed},
     }
     req = Request(
-        f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=pcm_24000",
+        f"https://api.elevenlabs.io/v1/text-to-speech/{DEFAULT_ELEVENLABS_VOICE}?output_format=pcm_24000",
         data=json.dumps(body).encode("utf-8"),
-        headers={"xi-api-key": api_key, "Content-Type": "application/json", "Accept": "application/octet-stream"},
+        headers={"Content-Type": "application/json", "Accept": "application/octet-stream"},
         method="POST",
     )
+    req.add_unredirected_header("xi-api-key", api_key)
     try:
         with urlopen(req, timeout=120) as response:
             data = response.read()

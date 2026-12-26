@@ -1,5 +1,5 @@
 {
-  "title": "Apollo 13", "slug": "apollo-13", "format": "9:16", "voice": "af_heart", "music": "investigations", "seed": 21,
+  "title": "Apollo 13", "slug": "apollo-13", "format": "9:16", "music": "investigations", "seed": 21,
   "images": {
     "sm": {"commons": "File:Apollo 13 SM.jpg", "cut": false, "accent": "red", "size": 1100},
     "crew": {"commons": "File:Apollo 13 Prime Crew.jpg", "cut": true, "accent": "mustard", "size": 1400},
