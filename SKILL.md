@@ -12,12 +12,12 @@ One topic in, one finished 30-60 s documentary out. No video or image model; Ele
 | Script, facts, picture choices | Claude | your plan |
 | Archive photos | Wikimedia Commons, public domain / CC0 only | free to use |
 | Cut-outs | rembg (isnet) + our halftone + scissor edge | MIT / Apache-2.0 |
-| Paper worlds (newspaper, sky, night, rings, graph paper) | generated in code from a seed | ours, MIT |
+| Paper worlds (newspaper, white paper, grids, and blueprint marks) | generated in code from a seed | ours, MIT |
 | Voice | Only Luciano’s verified ElevenLabs voice; required for every build | ElevenLabs |
 | Word timing for captions | faster-whisper | MIT |
 | Paper, card, book and impact foley | real recordings, Kenney's sound packs | CC0 (public domain) |
 | Whooshes, low hits, typing | rendered with Earshot | MIT |
-| Music | three Kevin MacLeod tracks ship with the engine, or your own file | CC BY 4.0 (credit written to CREDITS.txt) |
+| Music | Optional, authorized local soundtrack files | User supplies and clears rights |
 | Animation + render | HyperFrames (HTML to video) | Apache-2.0 |
 | Maps | Natural Earth via world-atlas + d3-geo | public domain / ISC |
 | Fonts | Abril Fatface, DM Serif Display Italic, Anton, Archivo Black, Special Elite, Permanent Marker | OFL / Apache-2.0 |
@@ -36,7 +36,7 @@ Hold every scene to these five rules. They are the difference between a slidesho
 2. **Three layers, always.** A printed world at the back (`bg`), a torn strip or loose pieces in the middle (`band`, clouds, moon), the subject on top. Never one photo on one flat card when a layered world fits.
 3. **The words are part of the picture.** Every beat gets at least one piece of text that builds while the voice speaks: a `headline` that stacks one strip per phrase, a `kinetic` sentence that lands word by word, giant `letters`, a hand-written `notes` arrow, a small paper `tags` label. Use the speaker's own words, shortened.
 4. **One new thing every half second.** Strip, subject, headline line one, line two, note. Nothing arrives together and nothing sits still (the engine pushes in and drifts every piece after it lands).
-5. **Change the world every beat.** Dark newspaper, then red rings, then sky. Never the same `bg` twice in a row, never the same scene kind three times in a row.
+5. **Change the background deliberately.** Default to grunge white, switch to a quiet grid or blueprint when useful, and save bright color for the subject or callouts. Do not use spiral or ring backgrounds.
 
 ### Motion and light rules (the engine applies these for you)
 
@@ -44,7 +44,6 @@ Hold every scene to these five rules. They are the difference between a slidesho
 - **Fast things blur.** Every piece that flies in is smeared along its path while it moves and is sharp the frame it lands. Scene changes are camera whip-pans: the old scene is flung out and the new one flies in, both blurred.
 - **Light falls through a window.** Soft diagonal shafts of light cross every scene and drift slowly, and the sheet carries faint fold lines. `"light": "blinds"` for slats, `"none"` to turn it off; `"folds": false`.
 - **Sound follows the picture.** A whoosh as anything flies, a real paper slide and landing under it, a click on every word that pops on, a marker squeak on highlights and string, a thud on stamps. The music ducks under the voice.
-- **Drops.** Put `"drop": true` on the one or two beats that turn the story. The music cuts out for a breath before the line and comes back on a low hit.
 
 ### Type rules (the engine applies the first two for you)
 
@@ -88,7 +87,7 @@ Open `sheet.png` and pick by looking, not by title. Rules learned the hard way:
 
 ```json
 {
-  "title": "Apollo 13", "slug": "apollo-13", "format": "9:16", "music": "investigations", "seed": 21,
+  "title": "Apollo 13", "slug": "apollo-13", "format": "9:16", "bg": "grunge-white", "seed": 21,
   "images": {
     "swigert": {"commons": "File:Jack Swigert.jpg", "cut": true, "accent": "red", "size": 1400},
     "sm":      {"commons": "File:Apollo 13 SM.jpg", "cut": false, "accent": "red", "size": 1100}
@@ -107,7 +106,7 @@ Open `sheet.png` and pick by looking, not by title. Rules learned the hard way:
 
 Image keys: `commons` (exact `File:` title) or `file` (local path), `px` (download width: 1920 default, 2560 or 3840 for a photo you crop hard or print full frame), `cut`, `color`, `dots`, `crop`, `accent` (red, mustard, teal, null), `size`, `cell` (dot size when `dots` is on), `contrast`.
 
-Story keys for sound and look: `elevenlabs_model_id`, `music` (`investigations` default, `sneaky-snitch`, `dark-fog`, `none`, `bed` for the old synthesised pad, or a path to your own track), `music_gain`, `duck_db`, `sfx_gain`, `foley` (`v1` for the old synthesised set), `light`, `light_strength`, `folds`, `motion_blur`, `ink`.
+Story keys for sound and look: `elevenlabs_model_id`, `bg`, `soundtrack` (an authorized local audio file, or a playlist), `soundtrack_crossfade`, `music_gain`, `duck_db`, `sfx_gain`, `foley`, `light`, `light_strength`, `folds`, `grain_strength`, `vignette_strength`, `motion_blur`, `ink`. Use [the soundtrack and background reference](README.md#editorial-backgrounds-and-soundtracks).
 
 **Scene kinds** (the middle of the frame):
 
@@ -129,7 +128,7 @@ Story keys for sound and look: `elevenlabs_model_id`, `music` (`investigations` 
 
 | field | what it adds |
 |---|---|
-| `bg` | the world at the back. Printed: `press` (newspaper set from your own title and script), `press-dark`, `sky` (with drifting paper clouds), `night` (stars and a cut-out moon), `rings-red`, `rings-teal`, `rings-mustard`, `rings-navy` (rings of torn card), `grid` (graph paper). Flat card: mustard, red, teal, navy, newsprint, kraft, cream, pink, olive, ink |
+| `bg` | Background. Defaults to `grunge-white`. Use `plain-white`, `grid-fine`, `grid-coarse`, `grid-dot`, `blueprint`, `mechanical`, or a native `animove-*` preset from the README. Legacy ring keys map to non-spiral equivalents. |
 | `band` | a torn strip across the frame behind the subject: `sky`, `night`, any `bg` name, or an image key (the photo fills the strip). `band_y`, `band_h` as fractions (default 0.29, 0.31) |
 | `headline` | list of lines. Each line is its own torn strip and lands on the word it starts with. If a line starts with a number or a word that is not spoken, name the spoken word per line in `headline_on` (`"200,000 MILES"` lands on `"Two"`). `headline_at`: low (default), top, mid. `headline_colors`: e.g. `["mustard", "", "ink", "red"]` ("" is cream). `headline_font`: fat (default) or anton. Behind a full-frame subject the strips are sized to sit across the chest, never over the face (`face`: where the face ends, default 0.48 of the cut-out) |
 | `letters` | one giant word or year, printed letter by letter with a second ink a few pixels off register. `letters_on` (spoken word that starts it), `letters_at` top / mid / low, `letters_color`, `letters_offset` (the second ink), `letters_kicker` (a small condensed line riding on top of it) |
@@ -138,7 +137,6 @@ Story keys for sound and look: `elevenlabs_model_id`, `music` (`investigations` 
 | `moon` | `true` or `[x, y, size]`. `clouds`: a number |
 | `cap` | `false` hides the bottom captions for this beat. Do it when the headline already shows the spoken words |
 | `hl` | on a `kinetic` beat: words that get a highlighter swipe just after they are printed (yellow; a cream strip on yellow or brown card) |
-| `drop` | `true`: the music stops for a breath before this beat and comes back on a low hit. One or two per film |
 | `transition` | how this scene arrives: `whip-left`, `whip-right`, `whip-up`, `whip-down` (default cycle), `cut`, or the old paper slide-ins `right`, `left`, `up`, `down`, `drop` |
 
 `at` and `to` are fractions of the frame: `[0.5, 0.5]` is the centre; a note's `at` is the centre of its text. On a `photo` beat keep notes between y 0.66 and 0.74 (below the photo, above the captions); on other kinds put them wherever there is clear paper, and check the still.
@@ -198,7 +196,7 @@ Credits for every photo are written to `CREDITS.txt`. Put them in the video desc
 - Text that builds with the voice: stacked headline strips, word-by-word sentences, giant cut-out letters, marker notes with drawn arrows, captions as paper chips.
 - Stop-motion on twos: every move is quantised to 12 poses a second, every piece "boils" a pixel or two, subjects rise from below and keep pushing in.
 - Paper wipes between scenes, rubber stamps, marker circles, red string, typewriter documents with redaction bars.
-- Foley for every entrance (paper slide, tap, stamp thud, tape, typewriter, marker) and a quiet tension bed, mixed under the voice to -14 LUFS.
+- Foley for every entrance (paper slide, tap, stamp thud, tape, typewriter, marker) and an optional local soundtrack ducked under the voice. The final mix targets -14 LUFS.
 
 ## Narration
 

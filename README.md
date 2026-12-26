@@ -19,10 +19,10 @@ AI video tools invent the picture, and every clip costs credits. papercut builds
 1. **Claude** checks the facts, writes a 10-14 beat script and picks the photos.
 2. **Wikimedia Commons** supplies the photos. Only public domain and CC0 by default; every photo is credited automatically.
 3. **rembg** removes the background, then the engine prints it as halftone dots on paper, cuts a scissor border, adds a misregistered colour offset and a real shadow.
-4. The engine prints the **paper world** behind it from a seed: a newspaper page set from your own title and script, a sky with drifting paper clouds, a night sky with a cut-out moon, rings of torn card, graph paper. Torn strips cross the frame behind the subject.
+4. The engine prints the **paper world** behind it from a seed: a newspaper page set from your own title and script, a sky with drifting paper clouds, a night sky with a cut-out moon, white paper, grids and blueprint marks. Torn strips cross the frame behind the subject.
 5. **ElevenLabs** verifies that Luciano’s exact voice is accessible, then reads the script in that voice. **faster-whisper** times every word, so headline strips, giant letters, hand-written notes and caption chips each land on the word being spoken.
 6. **HyperFrames** animates it as HTML: subjects rise from the bottom of the frame, every piece slides, drops or stamps in at 12 poses a second, boils a pixel like a real animation table, and keeps pushing in after it lands.
-7. **Real sound.** Paper slides, card landings, book thuds and clicks are real recordings (Kenney, CC0); whooshes and low hits come from Earshot (MIT). Every flying piece gets a whoosh, every word that pops on gets a click, and a music track by Kevin MacLeod (CC BY 4.0) ducks under the voice and drops out before the lines that turn the story. Mixed to -14 LUFS.
+7. **Real sound.** Paper slides, card landings, book thuds and clicks are real recordings (Kenney, CC0); whooshes and low hits come from Earshot (MIT). Every flying piece gets a whoosh, every word that pops on gets a click,; any local soundtrack you supply ducks under narration. Mixed to -14 LUFS.
 8. **Motion like a camera.** Pieces are motion-blurred while they fly, scenes change with blurred whip-pans, and soft window light drifts across the paper.
 
 Everything that ships in the video is either generated from a seed or free to use. Nothing is rented.
@@ -70,6 +70,38 @@ mkdir my-film && cd my-film
 ```
 
 Each film is one `story.json`: the images and a list of beats. A beat is one line of narration plus one scene: `hero`, `kinetic`, `scene`, `photo`, `duo`, `number`, `document`, `timeline`, `quote` or `map`. Any scene can add a world (`bg`), a torn strip (`band`), a `headline`, giant `letters`, `tags` and hand-written `notes`. The full reference and the five rules that make it look right are in [SKILL.md](SKILL.md).
+
+## Editorial backgrounds and soundtracks
+
+Omit `bg` for neutral grunge white, or use a story-level `"bg"` with per-beat overrides. Base options: `plain-white`, `grunge-white`, `grid-fine`, `grid-coarse`, `grid-dot`, `blueprint`, and `mechanical`. Aliases `white`, `white-grunge`, and `grid` are also accepted. Legacy `rings-*` names render as paper, grid, or blueprint backgrounds, not spirals.
+
+### Animove-inspired backgrounds
+
+These are native, seeded drawings; no external dependency or private assets are required. Use `animove-` followed by any of these preset names:
+
+- Paper and print: `paper-texture`, `noise-field`, `halftone-field`, `newspaper-grain`, `warm-newsprint`, `linen-fiber`, `ink-wash`, `risograph-speckles`, `cut-paper-fibers`, `microfilm-scratches`.
+- Grids: `subtle-grid`, `technical-blueprint-grid`, `engineering-grid`, `carbon-copy-grid`, `coordinate-grid`, `isometric-grid`, `drafting-paper`.
+- Technical drawings: `architecture-lines`, `dimension-lines`, `measurement-marks`, `technical-numbers`, `blueprint-annotations`, `construction-guides`, `section-cut-lines`, `schematic-lines`.
+- Abstract fields: `abstract-map-texture`, `topographic-lines`, `radial-gradients`, `contour-lines`, `soft-blob-background`, `data-dot-field`, `vintage-infographic-collage`, `security-guilloche`.
+
+### Local soundtrack
+
+There is no default music. Supply only audio you own or have permission to use, stored locally beside the story or given by absolute path. No URLs, bundled presets, or account credentials are required for this soundtrack input. It does not change the separate ElevenLabs voice requirement.
+
+```json
+{
+  "bg": "grunge-white",
+  "soundtrack": [
+    {"file": "audio/part-a.mp3", "start": 5, "duration": 18},
+    "audio/part-b.wav"
+  ],
+  "music_gain": 0.16,
+  "duck_db": -8,
+  "soundtrack_crossfade": 0.28
+}
+```
+
+For one track, set `"soundtrack": "audio/song.mp3"`. For multiple tracks, use a list; repeat entries to set your preferred order. Start and duration are optional seconds. The list cycles to cover the full film, joins overlap, and music ducks under speech. Short edge fades avoid clicks. Existing `music` file paths still work; replace old bundled names with local audio or remove the field.
 
 ## Examples
 

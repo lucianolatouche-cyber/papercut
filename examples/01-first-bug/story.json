@@ -3,7 +3,7 @@
   "slug": "first-computer-bug",
   "format": "9:16",
   "speed": 1.0,
-  "music": "bed",
+  "soundtrack": "none",
   "images": {
     "tape": {"commons": "File:First Computer Bug, 1947.jpg", "crop": [0.115, 0.535, 0.45, 0.715], "cut": false, "accent": "mustard", "size": 1100, "dots": false},
     "line": {"commons": "File:First Computer Bug, 1947.jpg", "crop": [0.13, 0.69, 0.79, 0.785], "cut": false, "accent": null, "size": 1200, "dots": false},

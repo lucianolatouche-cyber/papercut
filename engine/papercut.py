@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import soundfile as sf
@@ -146,17 +147,46 @@ def narrate(story, proj):
     return timing, words, total
 
 
-# Music that ships with the engine: Kevin MacLeod (incompetech.com), CC BY 4.0. The credit is written to CREDITS.txt.
-MUSIC = {
-    "investigations": ("investigations.ogg", "Investigations"),
-    "sneaky-snitch": ("sneaky-snitch.ogg", "Sneaky Snitch"),
-    "dark-fog": ("dark-fog.ogg", "Dark Fog"),
-}
+def local_soundtrack(story, root):
+    """Resolve only author-supplied local files; no built-in music or network sources."""
+    value = story.get("soundtrack", story.get("music"))
+    if value in (None, "none", ""):
+        return []
+    entries = value if isinstance(value, list) else [value]
+    tracks = []
+    for entry in entries:
+        if isinstance(entry, str):
+            entry = {"file": entry}
+        if not isinstance(entry, dict) or not isinstance(entry.get("file"), str):
+            raise ValueError("Each soundtrack entry needs a local file path.")
+        name = entry["file"].strip()
+        if not name or "://" in name or name.lower().startswith(("data:", "file:")):
+            raise ValueError("Soundtracks must be local audio files, not URLs.")
+        path = Path(name).expanduser()
+        path = (Path(root) / path).resolve() if not path.is_absolute() else path.resolve()
+        if name.lower() in {"investigations", "sneaky-snitch", "dark-fog", "bed"} or Path(HERE, "music") in path.parents:
+            raise ValueError("Bundled music presets are disabled; supply an authorized local soundtrack file.")
+        if path.suffix.lower() not in {".wav", ".mp3", ".ogg", ".opus", ".m4a", ".aac", ".flac", ".aiff", ".aif"}:
+            raise ValueError(f"Unsupported soundtrack file type: {path.suffix or name}")
+        if not path.is_file():
+            raise ValueError(f"Soundtrack file not found: {name}")
+        try:
+            start = float(entry.get("start", story.get("music_start", 0.0)))
+            duration = float(entry["duration"]) if "duration" in entry else None
+        except (ValueError, TypeError):
+            raise ValueError(f"Soundtrack start/duration must be numeric: {name}") from None
+        if not np.isfinite(start) or start < 0 or (duration is not None and
+                (not np.isfinite(duration) or duration < 0.05)):
+            raise ValueError(f"Soundtrack start must be >= 0 and duration >= 0.05 seconds: {name}")
+        track = {"file": path, "start": start}
+        if duration is not None:
+            track["duration"] = duration
+        tracks.append(track)
+    return tracks
 
 
-def mix(story, proj, events, total, timing=None):
+def mix(story, proj, events, total, soundtrack):
     ad = os.path.join(proj, "assets", "audio")
-    root = os.path.dirname(proj)
     vo, sr = sf.read(os.path.join(ad, "vo.wav"), dtype="float32")
     if vo.ndim > 1:
         vo = vo.mean(1)
@@ -169,33 +199,13 @@ def mix(story, proj, events, total, timing=None):
     # foley: recorded paper and card handling (v2, default) or the old synthesised set ("foley": "v1")
     fx = (sfx.make_events(events, total) if story.get("foley") == "v1" else sfx.make_events_v2(events, total))[:n]
     out[: len(fx)] += fx * story.get("sfx_gain", 0.5)
-    music = story.get("music", "investigations")
-    if music == "bed":
-        bd = sfx.bed(total, bpm=story.get("bpm", 72))[:n]
-        out[: len(bd)] += bd * story.get("music_gain", 0.22)
-    elif music not in (None, "none"):
-        if music in MUSIC:
-            path = os.path.join(HERE, "music", MUSIC[music][0])
-            line = (f'"{MUSIC[music][1]}" Kevin MacLeod (incompetech.com). '
-                    f"Licensed under Creative Commons: By Attribution 4.0. http://creativecommons.org/licenses/by/4.0/")
-            cred = os.path.join(root, "CREDITS.txt")
-            old = open(cred, encoding="utf-8").read() if os.path.exists(cred) else ""
-            if line not in old:
-                open(cred, "a", encoding="utf-8").write(("\n" if old and not old.endswith("\n") else "") + "music: " + line + "\n")
-        else:
-            path = os.path.join(root, music)
-        # a stop-down before every beat marked "drop": the music cuts out for a breath, then the line lands
-        cuts = [tm["start"] for b, tm in zip(story["beats"], timing or []) if b.get("drop")]
-        m = sfx.music_track(path, total, cuts=cuts, start=story.get("music_start", 0.0))[:n]
-        m = sfx.duck(m, voice, depth_db=story.get("duck_db", -8.0))
-        out[: len(m)] += m * story.get("music_gain", 0.16)
-        for c in cuts:  # the hit that the stop-down sets up
-            for kind, g in (("sub", 0.75), ("heavy", 0.35)):
-                x = sfx._take(kind, np.random.default_rng(int(c * 100)), {})
-                if x is not None:
-                    s = int(c * sfx.SR)
-                    e = min(n, s + len(x))
-                    out[s:e] += x[: e - s] * g * story.get("sfx_gain", 0.5)
+    if soundtrack:
+        crossfade = float(story.get("soundtrack_crossfade", 0.28))
+        if not np.isfinite(crossfade) or not 0 <= crossfade <= 3:
+            raise ValueError("soundtrack_crossfade must be between 0 and 3 seconds.")
+        bed = sfx.soundtrack_playlist(soundtrack, n / sfx.SR, crossfade=crossfade)
+        bed = sfx.duck(bed, voice, depth_db=story.get("duck_db", -8.0))
+        out[:len(bed)] += bed * story.get("music_gain", 0.16)
     raw = os.path.join(ad, "mix_raw.wav")
     sf.write(raw, out / (np.max(np.abs(out)) or 1) * 0.7, sfx.SR)
     # One static gain to the target loudness, then a limiter for the few peaks that would clip. No gain riding, so
@@ -225,6 +235,7 @@ def _lufs(path):
 
 def make(path, render=False, check=False):
     story, root, proj = load(path)
+    soundtrack = local_soundtrack(story, root)
     print("voice")
     timing, words, total = narrate(story, proj)
     print("images")
@@ -232,7 +243,7 @@ def make(path, render=False, check=False):
     print("animation")
     events = build.write_project(story, timing, words, total, proj, imgs)
     print("sound")
-    mix(story, proj, events, total, timing)
+    mix(story, proj, events, total, soundtrack)
     if check or render:
         # HyperFrames' own lint. "text_occluded" fires for every piece that has not entered yet and for the light
         # layer, so it is counted apart: anything else is a real problem.

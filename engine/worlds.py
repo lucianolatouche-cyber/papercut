@@ -2,8 +2,9 @@
 
 Everything is generated from a seed, so the engine still ships with no image files to license:
 a newspaper page set from the film's own words, a printed sky with paper clouds, a night sky with a
-cut-out moon, rings of torn card, graph paper.
+cut-out moon, neutral paper, graph paper, and editorial drafting presets.
 """
+import math
 import os
 import textwrap
 
@@ -16,7 +17,7 @@ FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
 SKY = (62, 132, 208)
 NIGHT = (22, 36, 74)
 # backgrounds that need light ink on top of them
-DARK = {"red", "teal", "navy", "ink", "olive", "press-dark", "night", "sky", "rings-red", "rings-navy", "rings-teal"}
+DARK = {"red", "teal", "navy", "ink", "olive", "press-dark", "night", "sky"}
 
 
 def font(name, size):
@@ -272,19 +273,216 @@ def folds(w, h, seed=0):
     return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "L")
 
 
+
+# Native editorial paper presets. Animove names are implemented here with
+# Papercut's own seeded drawing routines, without any shared runtime or assets.
+EDITORIAL = {
+    "plain-white": "plain", "grunge-white": "paper", "grid-fine": "fine",
+    "grid-coarse": "coarse", "grid-dot": "dots", "blueprint": "blueprint",
+    "mechanical": "mechanical",
+    "animove-paper-texture": "paper", "animove-subtle-grid": "subtle",
+    "animove-technical-blueprint-grid": "blueprint", "animove-engineering-grid": "engineering",
+    "animove-dimension-lines": "dimensions", "animove-measurement-marks": "rulers",
+    "animove-blueprint-annotations": "annotations", "animove-construction-guides": "guides",
+    "animove-isometric-grid": "isometric", "animove-schematic-lines": "schematic",
+    "animove-coordinate-grid": "coordinates", "animove-drafting-paper": "drafting",
+    "animove-halftone-field": "halftone", "animove-warm-newsprint": "newsprint",
+    "animove-abstract-map-texture": "map", "animove-topographic-lines": "topography",
+    "animove-radial-gradients": "radial", "animove-noise-field": "noise",
+    "animove-contour-lines": "contours", "animove-soft-blob-background": "blobs",
+    "animove-data-dot-field": "data-dots", "animove-newspaper-grain": "newsgrain",
+    "animove-vintage-infographic-collage": "infographic", "animove-linen-fiber": "linen",
+    "animove-ink-wash": "wash", "animove-risograph-speckles": "risograph",
+    "animove-cut-paper-fibers": "fibers", "animove-security-guilloche": "guilloche",
+    "animove-microfilm-scratches": "microfilm", "animove-carbon-copy-grid": "carbon",
+    "animove-architecture-lines": "architecture", "animove-technical-numbers": "numbers",
+    "animove-section-cut-lines": "section",
+}
+WORLD_ALIASES = {
+    "white": "plain-white", "white-grunge": "grunge-white", "grid": "grid-fine",
+    "rings": "grunge-white", "rings-red": "grunge-white", "rings-teal": "grid-fine",
+    "rings-mustard": "grid-coarse", "rings-navy": "blueprint",
+}
+DARK.update(name for name, kind in EDITORIAL.items() if kind in {"blueprint", "annotations"})
+
+
+def world_name(name):
+    """Resolve legacy/short names before asset caching and contrast selection."""
+    if not isinstance(name, str):
+        raise ValueError("Background name must be a string.")
+    if name in WORLD_ALIASES:
+        return WORLD_ALIASES[name]
+    if name.startswith("rings"):
+        return "grunge-white"
+    if name in EDITORIAL or name in CARDS or name in {"sky", "night", "press", "press-dark"}:
+        return name
+    raise ValueError(f"Unknown background {name!r}; see the Papercut background list.")
+
+
+def editorial_world(name, w, h, seed):
+    mode = EDITORIAL[name]
+    blue = mode in {"blueprint", "annotations"}
+    base = (24, 67, 109) if blue else ((245, 239, 224) if mode == "newsprint" else (250, 249, 245))
+    if mode == "plain":
+        return Image.new("RGB", (w, h), "white")
+    im = card(base, w, h, seed).convert("RGB")
+    d = ImageDraw.Draw(im, "RGBA")
+    rng = np.random.default_rng(seed)
+    step = max(9, round(min(w, h) / 30))
+    fg = (190, 224, 245) if blue else (66, 95, 118)
+    ink = fg + (92 if blue else 84,)
+    strong = fg + (138 if blue else 112,)
+    edge = max(15, round(min(w, h) * 0.051))
+
+    if mode in {"paper", "newsprint", "drafting", "linen", "fibers", "newsgrain"}:
+        strength = (22 if mode == "paper" else 14)
+        for _ in range(max(16, w * h // 5100)):
+            x, y = int(rng.integers(w)), int(rng.integers(h))
+            length = int(rng.integers(1, 11))
+            d.line((x, y, x + length, y + 1), fill=(77, 66, 51, strength), width=1)
+            if mode == "linen":
+                d.line((x, y, x + 1, y + length), fill=(109, 99, 79, 17), width=1)
+
+    if mode in {"fine", "coarse", "subtle", "engineering", "blueprint", "annotations",
+                "coordinates", "guides", "mechanical", "drafting", "carbon", "architecture", "section"}:
+        size = step * (2 if mode == "coarse" else 1)
+        minor, major = ((39, 83) if blue else (24, 50))
+        if mode in {"subtle", "mechanical", "drafting"}:
+            minor, major = (14, 34)
+        for i, x in enumerate(range(w // 2 % size, w, size)):
+            big = i % 5 == 0
+            d.line((x, 0, x, h), fill=fg + (major if big else minor,), width=2 if big else 1)
+        for i, y in enumerate(range(h // 2 % size, h, size)):
+            big = i % 5 == 0
+            d.line((0, y, w, y), fill=fg + (major if big else minor,), width=2 if big else 1)
+    if mode in {"dots", "halftone"}:
+        spacing = max(5, step // (3 if mode == "halftone" else 1))
+        for y in range(spacing // 2, h, spacing):
+            for x in range(spacing // 2, w, spacing):
+                radius = 2 if mode == "dots" else 1 + round(2 * (x / w) * (y / h))
+                d.ellipse((x - radius, y - radius, x + radius, y + radius), fill=fg + (34,))
+    if mode == "isometric":
+        spacing = step * 2
+        for y in range(spacing // 2, h, spacing):
+            d.line((0, y, w, y), fill=fg + (32,), width=1)
+        tilt = round(w * 0.57735)
+        for y in range(-tilt, h + tilt, spacing):
+            d.line((0, y, w, y + tilt), fill=fg + (31,), width=1)
+            d.line((0, y, w, y - tilt), fill=fg + (31,), width=1)
+    if mode in {"mechanical", "schematic", "guides", "dimensions", "annotations", "coordinates", "rulers", "drafting", "blueprint", "engineering"}:
+        if w > edge * 2 and h > edge * 2:
+            d.rectangle((edge, edge, w - edge, h - edge), outline=fg + (48,), width=1)
+        arm = max(5, step // 3)
+        for x, y in ((edge, edge), (w-edge, edge), (edge, h-edge), (w-edge, h-edge)):
+            d.line((x - arm, y, x + arm, y), fill=ink, width=1)
+            d.line((x, y - arm, x, y + arm), fill=ink, width=1)
+    if mode in {"rulers", "engineering", "mechanical", "annotations", "drafting", "coordinates"}:
+        for i, x in enumerate(range(edge, w - edge + 1, max(3, step // 2))):
+            d.line((x, edge, x, edge + (9 if i % 5 else 17)), fill=ink, width=1)
+        for i, y in enumerate(range(edge, h - edge + 1, max(3, step // 2))):
+            d.line((edge, y, edge + (9 if i % 5 else 17), y), fill=ink, width=1)
+    if mode in {"mechanical", "dimensions", "annotations", "schematic", "guides"}:
+        # Keep technical marks near the open margins, away from narrating text.
+        for y, x0, x1 in ((int(h * .19), edge * 2, int(w * .41)),
+                          (int(h * .81), int(w * .63), w - edge * 2)):
+            if x1 <= x0 + 2 * arm:
+                continue
+            d.line((x0, y, x1, y), fill=ink, width=1)
+            for x, direction in ((x0, 1), (x1, -1)):
+                d.line((x, y - arm, x, y + arm), fill=ink, width=1)
+                d.line(((x + direction * arm, y - arm // 2), (x, y),
+                        (x + direction * arm, y + arm // 2)), fill=ink, width=1)
+    if mode in {"schematic", "mechanical", "annotations"}:
+        pts = [(int(w * .70), int(h * .16)), (int(w * .80), int(h * .16)),
+               (int(w * .80), int(h * .24)), (int(w * .90), int(h * .24))]
+        d.line(pts, fill=ink, width=1)
+        for x, y in pts:
+            d.rectangle((x-3, y-3, x+3, y+3), outline=strong, width=1)
+    if mode in {"coordinates", "guides"}:
+        cx, cy = w // 2, h // 2
+        for x in range(edge, w-edge, step):
+            d.line((x, cy, min(x + step // 2, w-edge), cy), fill=fg + (44,), width=1)
+        for y in range(edge, h-edge, step):
+            d.line((cx, y, cx, min(y + step // 2, h-edge)), fill=fg + (44,), width=1)
+
+    if mode in {"topography", "contours", "guilloche"}:
+        for j, y0 in enumerate(range(0, h, max(6, step // 2))):
+            pts = []
+            for x in range(0, w+5, max(3, step // 7)):
+                u = x / max(w, 1)
+                y = y0 + step * (0.52 * math.sin(9*u + j*.10) +
+                                 0.32 * math.sin(18*u - j*.11))
+                if mode == "guilloche":
+                    y = y0 + step * 0.8 * math.sin(25*u + j*.45) * math.sin(math.pi*u)
+                if mode == "contours":
+                    y += step * 0.7 * math.sin(5*u - j*.09)
+                pts.append((x, y))
+            if len(pts) >= 2:
+                d.line(pts, fill=fg + (38 if j % 5 else 56,), width=1)
+    if mode in {"noise", "risograph", "newsgrain", "data-dots"}:
+        for _ in range(max(20, w*h//820)):
+            x, y = int(rng.integers(w)), int(rng.integers(h))
+            r = int(rng.integers(1, 4 if mode == "data-dots" else 3))
+            col = (149, 45, 44) if mode == "risograph" else fg
+            d.ellipse((x-r, y-r, x+r, y+r), fill=col + (22 if mode != "data-dots" else 49,))
+    if mode in {"radial", "blobs", "wash"}:
+        Y, X = np.ogrid[:h, :w]
+        shade = np.zeros((h, w), dtype=np.float32)
+        points = ((.72, .30, .58),) if mode == "radial" else ((.16,.28,.32),(.80,.58,.40),(.39,.81,.27))
+        for px, py, radius in points:
+            delta = ((X - w*px)/w)**2 + ((Y - h*py)/h)**2
+            shade += np.clip(1 - delta/radius**2, 0, 1)**2
+        if mode == "wash":
+            shade *= .6 + _noise(h, w, rng, scales=(8, 30, 85), weights=(.45, .35, .20))
+        tinted = np.asarray(im).astype(np.float32) - shade[..., None] * np.asarray([10, 8, 4])
+        im = Image.fromarray(np.clip(tinted, 0, 255).astype(np.uint8), "RGB")
+    if mode == "map":
+        for _ in range(15):
+            x, y = int(rng.integers(w)), int(rng.integers(h))
+            path = [(x, y)]
+            for _ in range(9):
+                u, v = path[-1]
+                path.append((u + int(rng.integers(-step, step+1)),
+                             v + int(rng.integers(-step, step+1))))
+            d.line(path, fill=fg + (36,), width=1)
+    if mode == "microfilm":
+        for _ in range(24):
+            x, y = int(rng.integers(w)), int(rng.integers(h))
+            d.line((x, y, x+2, y + int(rng.integers(3, step*4))), fill=(79, 66, 54, 29), width=1)
+    if mode == "infographic":
+        for i in range(7):
+            x = int(w * (.11 + i * .112))
+            y = int(h * (.86 - (i % 3)*.031))
+            d.rectangle((x, y, x+step, int(h*.91)), fill=fg + (22 + i*5,))
+        d.line((int(w * .09), int(h*.91), int(w * .90), int(h*.91)), fill=ink, width=1)
+    if mode == "numbers":
+        face = font("SpecialElite-Regular.ttf", max(9, step // 2))
+        for i in range(1, 7):
+            y = int(h*(.12 + .12*i))
+            d.text((edge, y), f"{i*10:03d}", fill=ink, font=face)
+            d.text((w-edge*2, y), f"{i*5:02d}", fill=ink, font=face)
+    if mode in {"architecture", "section"}:
+        x0, x1, y0, y1 = int(w*.64), int(w*.90), int(h*.11), int(h*.29)
+        d.rectangle((x0,y0,x1,y1), outline=ink, width=1)
+        d.line((x0,(y0+y1)//2,x1,(y0+y1)//2), fill=ink, width=1)
+        if mode == "section":
+            for x in range(x0, x1, max(4, step//3)):
+                span=min(y1-y0, x1-x)
+                d.line((x,y1,x+span,y1-span), fill=fg+(39,), width=1)
+    return im
+
+
 def world(name, w, h, seed=0, title="", lines=()):
     """Any background by name: a card colour, or one of the printed worlds."""
+    name = world_name(name)
+    if name in EDITORIAL:
+        return editorial_world(name, w, h, seed)
     if name == "sky":
         return sky(w, h, seed)
     if name == "night":
         return night(w, h, seed)
-    if name == "grid":
-        return grid(w, h, seed)
     if name in ("press", "press-dark"):
         return press(w, h, title, lines, dark=name.endswith("dark"), seed=seed)
-    if name.startswith("rings"):
-        a = name.split("-", 1)[1] if "-" in name else "red"
-        return rings(w, h, a, "cream", seed)
     return card(name, w, h, seed)
 
 
@@ -299,7 +497,7 @@ if __name__ == "__main__":
              "Mid-afternoon, one of the first computers starts making errors.",
              "Seventy-nine years later, we are still debugging."]
     tiles = []
-    for n in ["press-dark", "press", "sky", "night", "rings-red", "rings-teal", "grid"]:
+    for n in ["plain-white", "grunge-white", "grid-fine", "blueprint", "mechanical"]:
         im = world(n, W, H, 3, "The First Computer Bug", lines)
         tiles.append(im.resize((360, 640)))
         print(n, round(time.time() - t, 1))

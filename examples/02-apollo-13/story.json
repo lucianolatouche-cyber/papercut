@@ -1,5 +1,5 @@
 {
-  "title": "Apollo 13", "slug": "apollo-13", "format": "9:16", "music": "investigations", "seed": 21,
+  "title": "Apollo 13", "slug": "apollo-13", "format": "9:16", "soundtrack": "none", "seed": 21,
   "images": {
     "sm": {"commons": "File:Apollo 13 SM.jpg", "cut": false, "accent": "red", "size": 1100},
     "crew": {"commons": "File:Apollo 13 Prime Crew.jpg", "cut": true, "accent": "mustard", "size": 1400},
@@ -10,9 +10,9 @@
   },
   "beats": [
     {"say": "April thirteenth, 1970. Two hundred thousand miles from Earth.", "kind": "scene", "bg": "night", "moon": [0.5, 0.47, 560], "letters": "1970", "letters_on": "1970", "headline": ["200,000 MILES", "FROM EARTH"], "headline_on": ["Two", "from"], "letters_kicker": "APRIL THIRTEENTH"},
-    {"say": "An oxygen tank on Apollo Thirteen explodes.", "kind": "photo", "bg": "rings-red", "photo": "sm", "label": "APOLLO 13", "stamp": "EXPLOSION", "stamp_on": "explodes", "notes": [{"text": "the oxygen tank", "at": [0.33, 0.7], "to": [0.47, 0.55], "on": "tank", "color": "ink"}]},
+    {"say": "An oxygen tank on Apollo Thirteen explodes.", "kind": "photo", "bg": "grunge-white", "photo": "sm", "label": "APOLLO 13", "stamp": "EXPLOSION", "stamp_on": "explodes", "notes": [{"text": "the oxygen tank", "at": [0.33, 0.7], "to": [0.47, 0.55], "on": "tank", "color": "ink"}]},
     {"say": "Jack Swigert radios: Okay, Houston, we've had a problem here.", "kind": "hero", "size": "full", "bg": "press-dark", "band": "night", "hero": "swigert", "label": "JACK SWIGERT", "headline": ["HOUSTON,", "WE'VE HAD", "A PROBLEM"], "cap": false},
-    {"say": "The moon landing is off. Now the only goal is getting three men home.", "kind": "kinetic", "bg": "rings-teal", "lines": ["MOON LANDING", "IS OFF.", "GET THREE", "MEN HOME"], "em": ["off.", "home"], "hero": "crew", "cap": false, "hl": ["three"]},
+    {"say": "The moon landing is off. Now the only goal is getting three men home.", "kind": "kinetic", "bg": "grid-fine", "lines": ["MOON LANDING", "IS OFF.", "GET THREE", "MEN HOME"], "em": ["off.", "home"], "hero": "crew", "cap": false, "hl": ["three"]},
     {"say": "They power down the command module and move into the lunar lander.", "kind": "photo", "bg": "press", "photo": "lm", "label": "AQUARIUS", "notes": [{"text": "their lifeboat", "at": [0.5, 0.735], "to": [0.52, 0.6], "on": "lunar", "color": "red", "size": 76}]},
     {"say": "A lifeboat built for two people, now carrying three.", "kind": "kinetic", "bg": "mustard", "lines": ["A LIFEBOAT", "BUILT FOR TWO,", "NOW CARRYING", "three."], "em": ["three."], "hl": ["two,"], "hero": "lm", "hero_h": 760},
     {"say": "Then the carbon dioxide starts rising.", "kind": "scene", "bg": "press-dark", "letters": "CO2", "letters_at": "mid", "letters_color": "mustard", "letters_on": "carbon", "headline": ["STARTS RISING"], "headline_colors": ["red"], "cap": false, "drop": true},

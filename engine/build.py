@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image
 
 from paper import CARDS, card, scrap, tape
-from worlds import DARK, cloud, folds, moon, text_ratio, window_light
+from worlds import DARK, cloud, folds, moon, text_ratio, window_light, world_name
 from worlds import world as make_world
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -854,6 +854,7 @@ class Film:
             inside = (f'<img src="{self.img[what]}" style="position:absolute;left:0;top:0;width:100%;height:100%;'
                       f'object-fit:cover">')
         else:
+            what = world_name(what)
             tag = self.press_tag if what.startswith("press") else ""
             self.need_band.add((what, tag))
             fill = f"background:url(assets/paper/band_{what}{tag}.jpg) center/cover;"
@@ -1084,7 +1085,7 @@ class Film:
             trans = beat.get("transition", trans_cycle[k % len(trans_cycle)] if k else "none")
             s_start = (max(0.0, t0 - (0.06 if trans == "cut" else 0.3))) if k else 0.0
             s_end = min(total, nxt + 0.05) if k + 1 < len(beats) else total
-            bg = beat.get("bg", ["mustard", "red", "teal", "newsprint", "kraft", "navy"][k % 6])
+            bg = world_name(beat.get("bg", self.s.get("bg", "grunge-white")))
             tag = self.press_tag if bg.startswith("press") else ""
             bgf = f"assets/paper/bg_{bg}_{k % 3}{tag}.jpg"
             self.need_bg.add((bg, k % 3, tag))
@@ -1233,7 +1234,7 @@ def write_project(story, timing, words, total, proj, images):
         Image.fromarray(a).save(os.path.join(pd, "grunge.png"))
 
     # light through a window and the folds of the paper, over every scene and under the captions
-    light = story.get("light", "window")
+    light = story.get("light", "none")
     light_html = ""
     if light and light != "none":
         lp = os.path.join(pd, f"light_{light}.png")
@@ -1242,7 +1243,7 @@ def write_project(story, timing, words, total, proj, images):
         light_html += (f'<div id="light" style="position:absolute;left:-300px;top:-200px;width:{W + 600}px;height:{H + 400}px;'
                        f'background:url(assets/paper/light_{light}.png) 0 0/100% 100%;mix-blend-mode:multiply;'
                        f'opacity:{story.get("light_strength", 0.85)};pointer-events:none;z-index:790"></div>')
-    if story.get("folds", True):
+    if story.get("folds", False):
         fp = os.path.join(pd, "folds.png")
         if not os.path.exists(fp):
             folds(W, H, seed=3).save(fp)
@@ -1327,7 +1328,7 @@ window.__timelines["main"] = tl;
 {''.join(scenes)}
 {caps}
 {light_html}
-<div id="grain"></div><div id="vig"></div>
+<div id="grain" style="opacity:{float(story.get('grain_strength', 0)):.3f}"></div><div id="vig" style="opacity:{float(story.get('vignette_strength', 0)):.3f}"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 {"".join(f'<filter id="{fid}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="0 0"/></filter>' for fid in dict.fromkeys(f.blurs))}
 <filter id="ink" x="-4%" y="-10%" width="108%" height="120%" color-interpolation-filters="sRGB">

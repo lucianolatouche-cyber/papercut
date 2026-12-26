@@ -175,30 +175,54 @@ def make_events_v2(events, total, seed=7):
     return mix
 
 
-def music_track(path, total, cuts=(), start=0.0):
-    """A real music track under the film: loops if short, fades out at the end, drops out briefly at each cut."""
-    from scipy.signal import resample_poly
-    x, sr = sf.read(path, dtype="float32")
-    if x.ndim > 1:
-        x = x.mean(1)
-    if sr != SR:
-        x = resample_poly(x, SR, sr).astype(np.float32)
-    x = x[int(start * SR):]
-    n = int((total + 2) * SR)
-    while len(x) < n:
-        x = np.concatenate([x, x])
-    x = x[:n].copy()
-    t = np.arange(n) / SR
-    env = np.ones(n, np.float32)
-    env *= np.minimum(1, t / 0.4)                                  # soft start
-    env *= np.clip((total + 0.4 - t) / 1.2, 0, 1)                  # fade out under the last line
-    for c in cuts:                                                  # a stop-down: out 0.35 s before, back on the hit
-        a, b = c - 0.38, c
-        env *= np.where((t > a) & (t < b), np.clip(1 - (t - a) / 0.06, 0.04, 1), 1)
-        env *= np.where((t >= b) & (t < b + 0.25), np.clip((t - b) / 0.25, 0.04, 1), 1)
-    x *= env
-    pk = np.max(np.abs(x)) or 1
-    return x / pk * 0.8
+def _soundtrack_clip(track, max_seconds):
+    """Decode a verified local file using the same FFmpeg install as rendering."""
+    import subprocess
+
+    args = ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe", "-ss", str(track["start"]),
+            "-i", str(track["file"]), "-map", "0:a:0", "-vn", "-t",
+            str(min(track.get("duration", max_seconds), max_seconds)),
+            "-ac", "1", "-ar", str(SR), "-f", "f32le", "pipe:1"]
+    run = subprocess.run(args, capture_output=True, check=False)
+    if run.returncode:
+        raise ValueError(f'Could not decode soundtrack: {track["file"].name}')
+    x = np.frombuffer(run.stdout, dtype="<f4")
+    if len(x) < int(0.05 * SR) or not np.all(np.isfinite(x)) or not np.any(x):
+        raise ValueError(f'Soundtrack segment is silent, invalid, or less than 0.05 s: {track["file"].name}')
+    # Match peak levels at the joins; overall voice/music gain is handled by the mixer.
+    return (x / max(float(np.max(np.abs(x))), 0.02) * 0.8).astype(np.float32)
+
+
+def soundtrack_playlist(tracks, total, crossfade=0.28):
+    """Cycle local clips until the bed covers the picture, with overlapping transitions."""
+    n = max(1, int(round(total * SR)))
+    clips = [_soundtrack_clip(track, max(total + crossfade, 0.05)) for track in tracks]
+    if not clips:
+        raise ValueError("Soundtrack list cannot be empty.")
+    out = np.empty(n, np.float32)
+    pos = min(n, len(clips[0]))
+    out[:pos] = clips[0][:pos]
+    overlap_max = int(crossfade * SR)
+    index = 1
+    previous = clips[0]
+    while pos < n:
+        clip = clips[index % len(clips)]
+        overlap = min(overlap_max, len(previous) // 3, len(clip) // 3, pos)
+        if overlap:
+            ramp = np.linspace(0.0, 1.0, overlap, dtype=np.float32)
+            out[pos-overlap:pos] = out[pos-overlap:pos] * (1-ramp) + clip[:overlap] * ramp
+        tail = min(len(clip) - overlap, n - pos)
+        out[pos:pos+tail] = clip[overlap:overlap+tail]
+        pos += tail
+        previous = clip
+        index += 1
+    # Gentle click prevention only at edges, not a late fade that leaves the video uncovered.
+    edge = min(int(0.045 * SR), n // 4)
+    if edge:
+        ramp = np.linspace(0.0, 1.0, edge, dtype=np.float32)
+        out[:edge] *= ramp
+        out[-edge:] *= ramp[::-1]
+    return out
 
 
 def duck(music, voice, depth_db=-9.0, att=0.03, rel=0.35):
