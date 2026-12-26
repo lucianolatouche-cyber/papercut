@@ -2,7 +2,7 @@
 
 **Vox-style paper-collage documentaries, made with Claude and rendered on your own computer.**
 
-One topic in, one finished vertical short out: halftone cut-outs that fill the frame, layered paper worlds, headlines and captions that build word by word with the voice, rubber stamps, maps, typewriter documents, stop-motion on twos and paper sound effects. No video or image model. The offline voice uses no credits.
+One topic in, one finished vertical short out: halftone cut-outs that fill the frame, layered paper worlds, headlines and captions that build word by word with the voice, rubber stamps, maps, typewriter documents, stop-motion on twos and paper sound effects. No video or image model. The required ElevenLabs narration may use credits.
 
 ![Frames from the Apollo 13 example](docs/frames-v2.jpg)
 
@@ -20,7 +20,7 @@ AI video tools invent the picture, and every clip costs credits. papercut builds
 2. **Wikimedia Commons** supplies the photos. Only public domain and CC0 by default; every photo is credited automatically.
 3. **rembg** removes the background, then the engine prints it as halftone dots on paper, cuts a scissor border, adds a misregistered colour offset and a real shadow.
 4. The engine prints the **paper world** behind it from a seed: a newspaper page set from your own title and script, a sky with drifting paper clouds, a night sky with a cut-out moon, rings of torn card, graph paper. Torn strips cross the frame behind the subject.
-5. **ElevenLabs** reads the script in Luciano’s voice when configured. Otherwise **Kokoro** (an open CPU voice model) reads it locally. **faster-whisper** times every word, so headline strips, giant letters, hand-written notes and caption chips each land on the word being spoken.
+5. **ElevenLabs** verifies that Luciano’s exact voice is accessible, then reads the script in that voice. **faster-whisper** times every word, so headline strips, giant letters, hand-written notes and caption chips each land on the word being spoken.
 6. **HyperFrames** animates it as HTML: subjects rise from the bottom of the frame, every piece slides, drops or stamps in at 12 poses a second, boils a pixel like a real animation table, and keeps pushing in after it lands.
 7. **Real sound.** Paper slides, card landings, book thuds and clicks are real recordings (Kenney, CC0); whooshes and low hits come from Earshot (MIT). Every flying piece gets a whoosh, every word that pops on gets a click, and a music track by Kevin MacLeod (CC BY 4.0) ducks under the voice and drops out before the lines that turn the story. Mixed to -14 LUFS.
 8. **Motion like a camera.** Pieces are motion-blurred while they fly, scenes change with blurred whip-pans, and soft window light drifts across the paper.
@@ -51,12 +51,11 @@ Then ask Claude: *"Make a papercut video about the first computer bug."*
 
 ## Narration
 
-With `ELEVENLABS_API_KEY` set in your local environment, Papercut uses Luciano’s ElevenLabs voice (`XRmUc1vEvnClNWrb8yWC`) by default. Set the key in a terminal or a local secret manager; do not put it in `story.json`, share it in chat, or commit it. A render sends the narration text to ElevenLabs and can use ElevenLabs credits. It caches the take so visual edits do not trigger a new charge.
+Papercut always uses Luciano’s ElevenLabs voice (`XRmUc1vEvnClNWrb8yWC`). Set `ELEVENLABS_API_KEY` in your local environment before running `make`. The key must have permission to read the voice and generate speech. Never include it in a story file or commit it.
 
-- No key: the default mode falls back to offline Kokoro. Add `"voice_provider": "kokoro"` to force that path even when a key is configured.
-- Add `"voice_provider": "elevenlabs"` to require ElevenLabs rather than fall back. An API error is shown instead of quietly substituting a different voice.
-- Set `"elevenlabs_voice_id"` or `"elevenlabs_model_id"` to override the defaults per story. The existing `"voice"` setting selects the Kokoro fallback voice only.
-- A prerecorded `"voice_file"` takes precedence over both providers.
+Every build verifies the exact voice with ElevenLabs before narration, image processing, or cache reuse. A missing key, denied access, mismatched voice, or service error stops the build. Papercut never switches to another voice. The verification call does not generate speech; generating narration sends the script to ElevenLabs and can use credits. Visual edits reuse the verified take.
+
+Remove old `voice` or `voice_file` fields from existing stories. If supplied, `voice_provider` must be `elevenlabs` and `elevenlabs_voice_id` must be the exact ID above. Prior narration caches are not reused.
 
 ## Use it by hand
 
@@ -85,7 +84,7 @@ A 40-second film renders in a few minutes on a normal PC.
 
 ## Limits
 
-- The offline voice (Kokoro) is quick but sounds synthetic. For a film people will watch, record the script once or make a free natural take with `tools/voxcpm_take.py` (VoxCPM2, needs a GPU) and set `"voice_file"`. Any language Whisper understands works that way.
+- Narration requires access to the pinned ElevenLabs voice and an internet connection, even when a take is cached.
 - It is only as good as the photos: dark or busy photos cut badly. `pieces.jpg` shows every cut-out before you render.
 - It makes 9:16 shorts first; 16:9 works but its layouts are less tuned.
 
