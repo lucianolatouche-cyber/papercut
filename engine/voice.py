@@ -1,11 +1,15 @@
-"""Narration with Kokoro (Apache-2.0, runs on the CPU, free for commercial use) + word timings for captions.
+"""Narration with ElevenLabs or local Kokoro, plus word timings for captions.
 
-One wav per beat, so every beat's length is exact. Captions use the script's own words, timed by faster-whisper
+Captions use the script's own words, timed by faster-whisper
 (MIT): the script text is mapped onto whisper's word clock by character position, so spelling always matches.
 """
 import json
 import os
 import re
+import tempfile
+import wave
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 import numpy as np
 import soundfile as sf
@@ -16,6 +20,52 @@ def _models():
         if d and os.path.exists(os.path.join(d, "kokoro-v1.0.onnx")):
             return d
     raise SystemExit("Kokoro models not found: run setup (it downloads them to ~/.papercut/kokoro)")
+
+
+DEFAULT_ELEVENLABS_VOICE = "XRmUc1vEvnClNWrb8yWC"
+DEFAULT_ELEVENLABS_MODEL = "eleven_multilingual_v2"
+ELEVENLABS_SAMPLE_RATE = 24000
+
+
+def elevenlabs_take(beats, out_path, api_key, voice_id=DEFAULT_ELEVENLABS_VOICE,
+                    model_id=DEFAULT_ELEVENLABS_MODEL, speed=1.0):
+    """Request one continuous read and save the 24 kHz PCM response as a WAV."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", voice_id):
+        raise SystemExit("Invalid ElevenLabs voice ID.")
+    if not 0.7 <= speed <= 1.2:
+        raise SystemExit("ElevenLabs speed must be between 0.7 and 1.2.")
+    body = {
+        "text": "\n\n".join(b["say"] for b in beats),
+        "model_id": model_id,
+        "voice_settings": {"speed": speed},
+    }
+    req = Request(
+        f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=pcm_24000",
+        data=json.dumps(body).encode("utf-8"),
+        headers={"xi-api-key": api_key, "Content-Type": "application/json", "Accept": "application/octet-stream"},
+        method="POST",
+    )
+    try:
+        with urlopen(req, timeout=120) as response:
+            data = response.read()
+    except HTTPError as exc:
+        raise SystemExit(
+            f"ElevenLabs narration failed (HTTP {exc.code}). "
+            "Check the key, voice access, and available credits."
+        ) from None
+    except (URLError, TimeoutError, OSError):
+        raise SystemExit("Could not reach ElevenLabs for narration. Check your connection.") from None
+    if len(data) < 2 or len(data) % 2:
+        raise SystemExit("ElevenLabs returned incomplete PCM audio.")
+    # Cache only a fully written take. If word alignment fails, a rerun can reuse it.
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(out_path)) as tmp:
+        wav_path = os.path.join(tmp, "take.wav")
+        with wave.open(wav_path, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(ELEVENLABS_SAMPLE_RATE)
+            wav.writeframes(data)
+        os.replace(wav_path, out_path)
 
 
 GAP = 0.18  # silence between beats (s)

@@ -1,11 +1,11 @@
 ---
 name: papercut
-description: Make a finished paper-collage documentary short (the Vox-style halftone cut-out look) from one topic, for free, on your own computer. Claude verifies the facts, writes the script, finds public-domain archive photos, and the engine cuts them out, builds a layered paper world, voices the narration, animates every piece in stop-motion, builds the headlines and captions word by word, adds paper sound effects and renders the MP4. Use for "make a collage video about X", "Vox-style explainer", "paper cut-out documentary", "halftone collage short", or any history, tech or true-story short where no footage exists.
+description: Make a finished paper-collage documentary short (the Vox-style halftone cut-out look) from one topic, on your own computer. Claude verifies the facts, writes the script, finds public-domain archive photos, and the engine cuts them out, builds a layered paper world, voices the narration, animates every piece in stop-motion, builds the headlines and captions word by word, adds paper sound effects and renders the MP4. Use for "make a collage video about X", "Vox-style explainer", "paper cut-out documentary", "halftone collage short", or any history, tech or true-story short where no footage exists.
 ---
 
 # papercut
 
-One topic in, one finished 30-60 s documentary out. No video model, no image model, no credits:
+One topic in, one finished 30-60 s documentary out. No video or image model; no credits in offline mode:
 
 | Part | Tool | Licence |
 |---|---|---|
@@ -13,7 +13,7 @@ One topic in, one finished 30-60 s documentary out. No video model, no image mod
 | Archive photos | Wikimedia Commons, public domain / CC0 only | free to use |
 | Cut-outs | rembg (isnet) + our halftone + scissor edge | MIT / Apache-2.0 |
 | Paper worlds (newspaper, sky, night, rings, graph paper) | generated in code from a seed | ours, MIT |
-| Voice | Kokoro-82M on the CPU, or any recording you bring (`voice_file`) | Apache-2.0 / yours |
+| Voice | Luciano’s ElevenLabs voice when configured (credits may apply); otherwise Kokoro-82M on the CPU. A supplied `voice_file` takes precedence. | ElevenLabs / Apache-2.0 / yours |
 | Word timing for captions | faster-whisper | MIT |
 | Paper, card, book and impact foley | real recordings, Kenney's sound packs | CC0 (public domain) |
 | Whooshes, low hits, typing | rendered with Earshot | MIT |
@@ -64,7 +64,7 @@ Search the topic. Every date, name and number in the script needs two independen
 ### 2. Script (beats)
 
 - 10-14 beats, 30-45 s. One sentence (or half of one) per beat, one visual idea per beat.
-- Word budget: about 105-115 words lands at 40-44 s with a natural take (VoxCPM or a person). The built-in Kokoro voice reads the same script about 15% slower, so do not judge the length on a Kokoro draft.
+- Word budget: about 105-115 words lands at 40-44 s with a natural take (VoxCPM or a person). The offline Kokoro voice reads the same script about 15% slower, so do not judge the length on a Kokoro draft.
 - Cold open on a date and a place: "September ninth, 1947. Harvard University."
 - Calm documentary voice, short declaratives. Spell numbers the way they should be spoken ("Seventy-nine years later"); the timing copes with either spelling.
 - End on a short line that lands: "After it, it was." / "We are still debugging."
@@ -107,7 +107,7 @@ Open `sheet.png` and pick by looking, not by title. Rules learned the hard way:
 
 Image keys: `commons` (exact `File:` title) or `file` (local path), `px` (download width: 1920 default, 2560 or 3840 for a photo you crop hard or print full frame), `cut`, `color`, `dots`, `crop`, `accent` (red, mustard, teal, null), `size`, `cell` (dot size when `dots` is on), `contrast`.
 
-Story keys for sound and look: `voice` (a Kokoro voice) or `voice_file` (one recorded take of the whole script, read in order; any voice works, and it is timed by Whisper), `music` (`investigations` default, `sneaky-snitch`, `dark-fog`, `none`, `bed` for the old synthesised pad, or a path to your own track), `music_gain`, `duck_db`, `sfx_gain`, `foley` (`v1` for the old synthesised set), `light`, `light_strength`, `folds`, `motion_blur`, `ink`.
+Story keys for sound and look: `voice_provider` (`auto`, `elevenlabs`, or `kokoro`), `elevenlabs_voice_id`, `elevenlabs_model_id`, `voice` (Kokoro voice), `voice_file` (one recorded take of the whole script; overrides both providers and is timed by Whisper), `music` (`investigations` default, `sneaky-snitch`, `dark-fog`, `none`, `bed` for the old synthesised pad, or a path to your own track), `music_gain`, `duck_db`, `sfx_gain`, `foley` (`v1` for the old synthesised set), `light`, `light_strength`, `folds`, `motion_blur`, `ink`.
 
 **Scene kinds** (the middle of the frame):
 
@@ -202,7 +202,7 @@ Credits for every photo are written to `CREDITS.txt`. Put them in the video desc
 
 ## Voices
 
-The built-in voice is Kokoro (`af_heart` default, also `af_bella`, `bf_emma`, `am_michael`, `bm_george`): fast, free, on the CPU, but it sounds synthetic. For a film people will watch, bring a real take:
+With `ELEVENLABS_API_KEY` in the local environment, the default is Luciano’s ElevenLabs voice (`XRmUc1vEvnClNWrb8yWC`). Narration text is sent to ElevenLabs and may use credits. Keep the key out of the story and repo. With no key, `auto` uses local Kokoro (`af_heart` default). Set `voice_provider` to `kokoro` to force offline narration, or `elevenlabs` to require Luciano’s voice and stop on errors. A supplied `voice_file` always wins:
 
 - **Your own voice:** record the whole script once, in order, and set `"voice_file": "my-take.wav"`.
 - **A free natural voice:** `tools/voxcpm_take.py story.json voice/` makes three takes with VoxCPM2 (Apache-2.0, runs on your own GPU, the voice is described in plain words). Pick one by ear, or if you cannot listen run `<python> <skill>/tools/score_takes.py story.json voice/take_*.wav`: take the one that has every word, the longest pause between beats and a quiet ending. Set it as `voice_file`.

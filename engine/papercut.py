@@ -1,4 +1,4 @@
-"""papercut: one story.json in, one stop-motion paper-collage documentary out. Free, local, no credits.
+"""papercut: one story.json in, one stop-motion paper-collage documentary out. Narrate with ElevenLabs or render offline with Kokoro.
 
   python papercut.py search "Apollo 13" sheet.png      find public-domain photos (prints + contact sheet)
   python papercut.py make story.json                   images -> cutouts -> voice -> timings -> animation -> sound
@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import numpy as np
 import soundfile as sf
@@ -99,24 +100,62 @@ def images(story, root, proj):
 def narrate(story, proj):
     ad = os.path.join(proj, "assets", "audio")
     os.makedirs(ad, exist_ok=True)
+    beats = story["beats"]
+    script = [b["say"] for b in beats]
+    speed = story.get("speed", 1.0)
+    lang = story.get("lang", "en-us")
+    api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
     take = story.get("voice_file")
-    take = os.path.join(os.path.dirname(proj), take) if take else None
-    key = _h([[b["say"] for b in story["beats"]], story.get("voice", "af_heart"), story.get("speed", 1.0),
-              [take, os.path.getsize(take), os.path.getmtime(take)] if take else None])
+    requested = story.get("voice_provider", "auto")
+    if not take and requested not in ("auto", "elevenlabs", "kokoro"):
+        raise SystemExit('voice_provider must be "auto", "elevenlabs", or "kokoro".')
+
+    if take:
+        # A prerecorded take always wins, including when a key is configured.
+        take = os.path.join(os.path.dirname(proj), take)
+        provider = "voice_file"
+        identity = [take, os.path.getsize(take), os.path.getmtime(take)]
+    elif requested == "elevenlabs" or (requested == "auto" and api_key):
+        provider = "elevenlabs"
+        voice_id = story.get("elevenlabs_voice_id", voice.DEFAULT_ELEVENLABS_VOICE)
+        model_id = story.get("elevenlabs_model_id", voice.DEFAULT_ELEVENLABS_MODEL)
+        identity = [voice_id, model_id, speed]
+    else:
+        provider = "kokoro"
+        identity = [story.get("voice", "af_heart"), speed]
+        if requested == "auto":
+            print("  ELEVENLABS_API_KEY not set; using local Kokoro narration.")
+
+    key = _h(["speech-v2", provider, script, identity, lang])
     cache = os.path.join(ad, "timing.json")
-    if os.path.exists(cache):
-        c = json.load(open(cache))
+    final_vo = os.path.join(ad, "vo.wav")
+    if os.path.isfile(cache) and os.path.isfile(final_vo):
+        with open(cache, encoding="utf-8") as f:
+            c = json.load(f)
         if c.get("key") == key:
             return c["timing"], c["words"], c["total"]
-    if take:
-        # a real narration take (your own voice, or any voice tool you like) instead of the built-in Kokoro voice
-        vo, timing, total = voice.from_take(take, story["beats"], ad, lang=story.get("lang", "en-us")[:2])
-    else:
-        vo, timing, total = voice.synth(story["beats"], ad, story.get("voice", "af_heart"), story.get("speed", 1.0),
-                                        lang=story.get("lang", "en-us"))
-    words = voice.words(vo, story["beats"], timing, lang=story.get("lang", "en-us")[:2])
-    json.dump({"key": key, "timing": timing, "words": words, "total": total}, open(cache, "w"), indent=1)
-    print(f"  voice {total:.1f}s, {len(timing)} beats")
+
+    if provider == "elevenlabs":
+        take = os.path.join(ad, f"elevenlabs-{_h([script, identity])}.wav")
+        if not os.path.isfile(take):
+            if not api_key:
+                raise SystemExit("Set ELEVENLABS_API_KEY locally to generate ElevenLabs narration.")
+            voice.elevenlabs_take(beats, take, api_key, voice_id, model_id, speed)
+
+    with tempfile.TemporaryDirectory(dir=ad) as tmp:
+        if take:
+            vo, timing, total = voice.from_take(take, beats, tmp, lang=lang[:2])
+        else:
+            vo, timing, total = voice.synth(beats, tmp, identity[0], speed, lang=lang)
+        words = voice.words(vo, beats, timing, lang=lang[:2])
+        new_cache = os.path.join(tmp, "timing.json")
+        with open(new_cache, "w", encoding="utf-8") as f:
+            json.dump({"key": key, "timing": timing, "words": words, "total": total}, f, indent=1)
+        if os.path.isfile(cache):
+            os.remove(cache)
+        os.replace(vo, final_vo)
+        os.replace(new_cache, cache)
+    print(f"  voice ({provider}) {total:.1f}s, {len(timing)} beats")
     return timing, words, total
 
 
