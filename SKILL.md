@@ -5,7 +5,7 @@ description: Make a finished paper-collage documentary short (the Vox-style half
 
 # papercut
 
-One topic in, one finished 30-60 s documentary out. No video or image model; no credits in offline mode:
+One topic in, one finished 30-60 s documentary out. No video or image model; ElevenLabs narration may use credits:
 
 | Part | Tool | Licence |
 |---|---|---|
@@ -13,7 +13,7 @@ One topic in, one finished 30-60 s documentary out. No video or image model; no 
 | Archive photos | Wikimedia Commons, public domain / CC0 only | free to use |
 | Cut-outs | rembg (isnet) + our halftone + scissor edge | MIT / Apache-2.0 |
 | Paper worlds (newspaper, sky, night, rings, graph paper) | generated in code from a seed | ours, MIT |
-| Voice | Luciano’s ElevenLabs voice when configured (credits may apply); otherwise Kokoro-82M on the CPU. A supplied `voice_file` takes precedence. | ElevenLabs / Apache-2.0 / yours |
+| Voice | Only Luciano’s verified ElevenLabs voice; required for every build | ElevenLabs |
 | Word timing for captions | faster-whisper | MIT |
 | Paper, card, book and impact foley | real recordings, Kenney's sound packs | CC0 (public domain) |
 | Whooshes, low hits, typing | rendered with Earshot | MIT |
@@ -64,7 +64,7 @@ Search the topic. Every date, name and number in the script needs two independen
 ### 2. Script (beats)
 
 - 10-14 beats, 30-45 s. One sentence (or half of one) per beat, one visual idea per beat.
-- Word budget: about 105-115 words lands at 40-44 s with a natural take (VoxCPM or a person). The offline Kokoro voice reads the same script about 15% slower, so do not judge the length on a Kokoro draft.
+- Word budget: use about 105–115 words for a roughly 40–44 second cut, then check the actual narrated runtime.
 - Cold open on a date and a place: "September ninth, 1947. Harvard University."
 - Calm documentary voice, short declaratives. Spell numbers the way they should be spoken ("Seventy-nine years later"); the timing copes with either spelling.
 - End on a short line that lands: "After it, it was." / "We are still debugging."
@@ -88,7 +88,7 @@ Open `sheet.png` and pick by looking, not by title. Rules learned the hard way:
 
 ```json
 {
-  "title": "Apollo 13", "slug": "apollo-13", "format": "9:16", "voice": "af_heart", "music": "investigations", "seed": 21,
+  "title": "Apollo 13", "slug": "apollo-13", "format": "9:16", "music": "investigations", "seed": 21,
   "images": {
     "swigert": {"commons": "File:Jack Swigert.jpg", "cut": true, "accent": "red", "size": 1400},
     "sm":      {"commons": "File:Apollo 13 SM.jpg", "cut": false, "accent": "red", "size": 1100}
@@ -107,7 +107,7 @@ Open `sheet.png` and pick by looking, not by title. Rules learned the hard way:
 
 Image keys: `commons` (exact `File:` title) or `file` (local path), `px` (download width: 1920 default, 2560 or 3840 for a photo you crop hard or print full frame), `cut`, `color`, `dots`, `crop`, `accent` (red, mustard, teal, null), `size`, `cell` (dot size when `dots` is on), `contrast`.
 
-Story keys for sound and look: `voice_provider` (`auto`, `elevenlabs`, or `kokoro`), `elevenlabs_voice_id`, `elevenlabs_model_id`, `voice` (Kokoro voice), `voice_file` (one recorded take of the whole script; overrides both providers and is timed by Whisper), `music` (`investigations` default, `sneaky-snitch`, `dark-fog`, `none`, `bed` for the old synthesised pad, or a path to your own track), `music_gain`, `duck_db`, `sfx_gain`, `foley` (`v1` for the old synthesised set), `light`, `light_strength`, `folds`, `motion_blur`, `ink`.
+Story keys for sound and look: `elevenlabs_model_id`, `music` (`investigations` default, `sneaky-snitch`, `dark-fog`, `none`, `bed` for the old synthesised pad, or a path to your own track), `music_gain`, `duck_db`, `sfx_gain`, `foley` (`v1` for the old synthesised set), `light`, `light_strength`, `folds`, `motion_blur`, `ink`.
 
 **Scene kinds** (the middle of the frame):
 
@@ -200,12 +200,6 @@ Credits for every photo are written to `CREDITS.txt`. Put them in the video desc
 - Paper wipes between scenes, rubber stamps, marker circles, red string, typewriter documents with redaction bars.
 - Foley for every entrance (paper slide, tap, stamp thud, tape, typewriter, marker) and a quiet tension bed, mixed under the voice to -14 LUFS.
 
-## Voices
+## Narration
 
-With `ELEVENLABS_API_KEY` in the local environment, the default is Luciano’s ElevenLabs voice (`XRmUc1vEvnClNWrb8yWC`). Narration text is sent to ElevenLabs and may use credits. Keep the key out of the story and repo. With no key, `auto` uses local Kokoro (`af_heart` default). Set `voice_provider` to `kokoro` to force offline narration, or `elevenlabs` to require Luciano’s voice and stop on errors. A supplied `voice_file` always wins:
-
-- **Your own voice:** record the whole script once, in order, and set `"voice_file": "my-take.wav"`.
-- **A free natural voice:** `tools/voxcpm_take.py story.json voice/` makes three takes with VoxCPM2 (Apache-2.0, runs on your own GPU, the voice is described in plain words). Pick one by ear, or if you cannot listen run `<python> <skill>/tools/score_takes.py story.json voice/take_*.wav`: take the one that has every word, the longest pause between beats and a quiet ending. Set it as `voice_file`.
-- **Any voice tool you already pay for** works the same way: export one take, set `voice_file`.
-
-papercut times every beat, caption and headline to the take with Whisper, so any language Whisper understands works.
+Always use Luciano’s ElevenLabs voice (`XRmUc1vEvnClNWrb8yWC`). Set `ELEVENLABS_API_KEY` in the environment, never in the story or repo. Before narration, images, or cache reuse, `make` verifies the returned voice ID matches the pinned ID. Stop if the key or voice cannot be verified; never use Kokoro, another voice ID, or an external `voice_file` in this workflow. Only new narration sends the script and can consume credits.
