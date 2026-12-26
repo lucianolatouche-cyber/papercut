@@ -1,5 +1,5 @@
 {
-  "title": "The Mona Lisa Theft", "slug": "mona-lisa-theft", "format": "9:16", "voice": "af_heart", "music": "bed", "seed": 33,
+  "title": "The Mona Lisa Theft", "slug": "mona-lisa-theft", "format": "9:16", "music": "bed", "seed": 33,
   "images": {
     "wall": {"commons": "File:Mona Lisa stolen-1911.jpg", "cut": false, "accent": "red", "size": 900},
     "peruggia": {"commons": "File:Vincenzo peruggia.jpg", "cut": true, "accent": "red"},
